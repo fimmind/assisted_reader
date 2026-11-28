@@ -47,7 +47,6 @@ import { adjacentReadingChapter, areInitialReaderCardsReady, chapterTitleForRead
 import { normalizeToken } from '@/core/math';
 import { loadVocabularyModel } from '@/core/model';
 import { loadLemmaDict } from '@/core/lemma';
-import { loadCompromise } from '@/core/external';
 import type { NlpLike } from '@/core/nlp';
 import { analyzeChapter, createCachedChapterAnalyzer, getSessionBookLexicalCache, orderDefinitionTargetsByText, rankParagraphCardTargets } from '@/core/reader-analysis';
 import { getActiveProfile, listenStateUpdated, loadProfileState, upsertObservation } from '@/core/profile-store';
@@ -1391,13 +1390,14 @@ export default function ReaderPage() {
       setReadingProgressPercent(bookProgressAtLocation(selectedBook, selectedLocation) * 100);
       setBookmarks(listReaderBookmarks(profileId, selectedBook.id));
 
-      const [model, lemmaDict, nlp] = await Promise.all([
+      const [model, lemmaDict, { default: compromise }] = await Promise.all([
         loadVocabularyModel(),
         loadLemmaDict(),
-        loadCompromise(),
+        import('compromise'),
       ]);
       if (readerLoadRunIdRef.current !== loadRunId) return;
 
+      const nlp: NlpLike = compromise;
       const lexicalAnalysisCache = getSessionBookLexicalCache(
         selectedBook.id,
         selectedBook.createdAt,

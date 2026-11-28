@@ -83,8 +83,6 @@ export const TITLE_CASE_NOISE = new Set<string>([
   'from',
 ]);
 
-export const COMPROMISE_CDN_URL = 'https://unpkg.com/compromise@14.15.0/builds/compromise.min.js';
-
 export const ADAPTIVE_TOP_K = 3;
 export const ADAPTIVE_TEMPERATURE = 0.03;
 
