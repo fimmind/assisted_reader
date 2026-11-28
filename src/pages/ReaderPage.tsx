@@ -103,8 +103,11 @@ function readerLocationsEqual(left: ReaderLocation | null, right: ReaderLocation
 }
 
 function lastLinearReaderLocation(book: ImportedBook): ReaderLocation {
-  let chapterIndex = book.chapters.findLastIndex((chapter) => chapter.linear !== false);
-  if (chapterIndex < 0) chapterIndex = 0;
+  const chapterIndex = Math.max(0, book.chapters.findLastIndex((chapter) => chapter.linear !== false));
+  return chapterEndReaderLocation(book, chapterIndex);
+}
+
+function chapterEndReaderLocation(book: ImportedBook, chapterIndex: number): ReaderLocation {
   const chapter = book.chapters[chapterIndex];
   if (!chapter) return { chapterIndex: 0, blockIndex: 0, textOffset: 0 };
   const blocks = readerBlocksForChapter(chapter.paragraphs, chapter.readerBlocks);
@@ -2317,17 +2320,47 @@ export default function ReaderPage() {
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey || readerSettingsOpen || navigationOpen || studyOpen || wordPopups.length > 0) return;
-      if (event.key === ' ' || event.key === 'ArrowDown') {
+      if (event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         const target = event.target instanceof Element ? event.target : null;
         const isInteractiveTarget = target?.closest(
           'button, a[href], [role="button"], [role="link"], [role="dialog"], [role="menu"], [role="listbox"], [data-word-popup-index], [data-radix-popper-content-wrapper]',
         );
-        const isAtDocumentBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) <= 2;
-        if (event.defaultPrevented || event.repeat || event.shiftKey || isInteractiveTarget
+        if (event.defaultPrevented || event.shiftKey || isInteractiveTarget
           || isLoading || !initialViewportReady || !initialProgressRestored
-          || initialReaderLoadPendingRef.current || isRestoringProgressRef.current || !isAtDocumentBottom) return;
+          || initialReaderLoadPendingRef.current || isRestoringProgressRef.current) return;
+
+        const isAtDocumentBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) <= 2;
+        if (event.key === ' ' || event.key === 'ArrowDown') {
+          if (event.repeat || !isAtDocumentBottom) return;
+          event.preventDefault();
+          void updateCurrentChapter(1);
+          return;
+        }
+
         event.preventDefault();
-        void updateCurrentChapter(1);
+        const direction = event.key === 'ArrowLeft' ? -1 : 1;
+        const atChapterEdge = direction === -1 ? window.scrollY <= 2 : isAtDocumentBottom;
+        if (atChapterEdge) {
+          if (event.repeat) return;
+          if (direction === 1) {
+            void updateCurrentChapter(1);
+          } else {
+            const currentBook = bookRef.current;
+            if (!currentBook) return;
+            const currentChapter = clampChapterNumber(currentBook, currentBook.currentChapter);
+            const previousChapter = adjacentReadingChapter(currentBook.chapters, currentChapter, -1);
+            if (previousChapter !== currentChapter) {
+              navigateToReaderLocation(chapterEndReaderLocation(currentBook, previousChapter - 1), false);
+            }
+          }
+          return;
+        }
+
+        scrollDirectionRef.current = direction;
+        lastScrollActivityAtRef.current = performance.now();
+        // Keep some text visible across the scroll, even with both toolbars open.
+        const pageDistance = Math.max(1, Math.min(window.innerHeight * 0.85, window.innerHeight - 128));
+        window.scrollBy({ top: direction * pageDistance, behavior: 'instant' });
         return;
       }
       if (event.key.toLowerCase() === 'b') {
@@ -2343,7 +2376,7 @@ export default function ReaderPage() {
     };
     window.addEventListener('keydown', handleReaderShortcuts);
     return () => window.removeEventListener('keydown', handleReaderShortcuts);
-  }, [addCurrentBookmark, initialProgressRestored, initialViewportReady, isLoading, navigationOpen, readerSettingsOpen, studyOpen, updateCurrentChapter, wordPopups.length]);
+  }, [addCurrentBookmark, initialProgressRestored, initialViewportReady, isLoading, navigateToReaderLocation, navigationOpen, readerSettingsOpen, studyOpen, updateCurrentChapter, wordPopups.length]);
 
   useEffect(() => {
     if (!book || isLoading || !initialViewportReady) return;
